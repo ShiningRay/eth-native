@@ -73,7 +73,10 @@ jobs:
       - name: Build gem
         run: gem build eth-native.gemspec
       - name: Install gem
-        run: gem install --local eth-native-*.gem
+        # --local would restrict dependency resolution to the local domain,
+        # but rb_sys is not preinstalled on runners; the file argument still
+        # pins the install to the just-built gem while deps resolve remotely.
+        run: gem install eth-native-*.gem
       - name: Load and self-check in a clean process
         run: |
           ruby -e '
