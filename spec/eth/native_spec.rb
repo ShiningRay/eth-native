@@ -22,8 +22,9 @@ RSpec.describe Eth::Native do
   end
 
   describe ".VERSION" do
-    it "is a prerelease version for the M0 baseline" do
-      expect(Gem::Version.new(described_class::VERSION).prerelease?).to be true
+    it "is the 0.1.0 release candidate" do
+      expect(described_class::VERSION).to eq("0.1.0")
+      expect(Gem::Version.new(described_class::VERSION).prerelease?).to be false
     end
   end
 end

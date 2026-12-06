@@ -1,0 +1,41 @@
+name: Release
+
+# Publishes the source gem to RubyGems via Trusted Publishing (OIDC).
+# Prerequisites (owner setup, see docs/RELEASE.md):
+#   - rubygems.org: add a trusted publisher for gem `eth-native`
+#     (github ShiningRay / eth-native / release.yml / release)
+#   - GitHub: protect the `release` environment
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write # OIDC for Trusted Publishing
+      contents: write # tag attestation
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.85.0"
+      - name: Verify version matches the tag
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          lib_version=$(ruby -I lib -r eth/native/version -e 'puts Eth::Native::VERSION')
+          test "$tag" = "$lib_version" || (echo "tag $tag != version $lib_version" && exit 1)
+      - name: Build source gem
+        run: gem build eth-native.gemspec
+      - name: Upload gem artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eth-native-gem
+          path: eth-native-*.gem
+      - name: Release to RubyGems via Trusted Publishing
+        uses: rubygems/release-gem@v1

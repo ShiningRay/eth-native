@@ -63,12 +63,12 @@
 
 验收：以真实负载 p50/p95、吞吐、分配、RSS 决定范围；没有收益的路径不 native 化。
 
-### M5：发布与分发
+### M5：发布与分发（发布准备完成；实际推送待 rubygems.org Trusted Publisher 配置）
 
-- macOS arm64/x86_64、Linux x86_64/aarch64 的 Ruby 4.0 CI。
-- 预编译 binary gem 与源码 gem 双轨；Windows 未验证前不发布承诺。
-- `Cargo.lock`、cargo audit/deny、gem 校验、发布签名和 Trusted Publishing。
-- 发布 0.1.0 前完成安装、加载失败、版本不匹配和双后端 CI 矩阵。
+- [x] macOS arm64/x86_64、Linux x86_64/aarch64 的 Ruby 4.0 CI。
+- [x] 预编译 binary gem 与源码 gem 双轨；Windows 未验证前不发布承诺（binary 流程见 docs/RELEASE.md，首次执行须人工核对）。
+- [x] `Cargo.lock`、cargo audit/deny、gem 校验、发布签名和 Trusted Publishing（release.yml + docs/RELEASE.md）。
+- [x] 发布 0.1.0 前完成安装、加载失败、版本不匹配和双后端 CI 矩阵。
 
 ## 工程顺序与依赖
 

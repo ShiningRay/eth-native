@@ -7,28 +7,108 @@ on:
 
 jobs:
   test:
-    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # macOS arm64/x86_64 and Linux x86_64/aarch64 on Ruby 4.0 (PLAN M5).
+        os: [ubuntu-latest, macos-latest, ubuntu-24.04-arm, macos-13]
+        # Dual-backend matrix: differential specs need the pinned eth
+        # reference; without it, only native/loader specs run, proving the
+        # gem works without eth installed.
+        reference: [with, without]
+    runs-on: ${{ matrix.os }}
+    env:
+      BUNDLE_WITHOUT: ${{ matrix.reference == 'without' && 'reference' || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"
-          bundler-cache: true
+          bundler-cache: false
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: "1.85.0"
           components: rustfmt, clippy
+      - name: Install bundle
+        run: bundle install --path vendor/bundle
       - name: Check Rust formatting
         working-directory: ext/eth_native
         run: cargo fmt --check
       - name: Lint Rust
         working-directory: ext/eth_native
         run: cargo clippy --all-targets -- -D warnings
+      - name: Rust unit tests
+        working-directory: ext/eth_native
+        run: cargo test
       - name: Compile and test
         run: bundle exec rake compile spec
       - name: Build source gem
         run: gem build eth-native.gemspec
+
+  gem-install:
+    # PLAN M5: install, load and self-check the built gem in a clean
+    # process on both platforms before release.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.85.0"
+      - name: Build gem
+        run: gem build eth-native.gemspec
+      - name: Install gem
+        run: gem install --local eth-native-*.gem
+      - name: Load and self-check in a clean process
+        run: |
+          ruby -e '
+            require "eth/native"
+            raise "not available" unless Eth::Native.available?
+            raise "abi mismatch" unless Eth::Native.native_abi_version == Eth::Native::NATIVE_ABI_VERSION
+            encoded = Eth::Native::Rlp.encode([1, "x"])
+            raise "rlp broken" unless Eth::Native::Rlp.decode(encoded).is_a?(Array)
+          '
+      - name: ETH_NATIVE=0 disable switch
+        run: |
+          ETH_NATIVE=0 ruby -e '
+            require "eth/native"
+            raise "disable switch broken" unless Eth::Native.disabled?
+            begin
+              Eth::Native::Rlp.encode(1)
+              raise "should have raised"
+            rescue Eth::Native::Rlp::DisabledError
+              # expected
+            end
+          '
+
+  cargo-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Audit Rust dependencies
+        working-directory: ext/eth_native
+        run: cargo audit
+
+  cargo-deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: Deny check
+        working-directory: ext/eth_native
+        run: cargo deny check

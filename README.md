@@ -54,6 +54,11 @@ schema.decode_many(payloads)               # => 批量解码
   [docs/benchmarks/rlp.md](docs/benchmarks/rlp.md) 与
   [docs/benchmarks/abi.md](docs/benchmarks/abi.md)。
 
+## 发布
+
+源码 gem 经 GitHub Trusted Publishing 推送（tag `v*` 触发 `release.yml`）；
+前置配置与预编译 binary gem 双轨流程见 [docs/RELEASE.md](docs/RELEASE.md)。
+
 ## 本地开发
 
 需要 Ruby 4.0 和 Rust 工具链。

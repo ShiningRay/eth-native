@@ -2,6 +2,6 @@
 
 module Eth
   module Native
-    VERSION = "0.1.0.pre"
+    VERSION = "0.1.0"
   end
 end
