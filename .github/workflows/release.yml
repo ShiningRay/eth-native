@@ -75,12 +75,11 @@ jobs:
         with:
           platform: ${{ matrix.platform }}
           ruby-versions: "4.0"
-          # The dock image's cross ld is too old for the Cortex-A53 erratum
-          # flag rustc adds by default for aarch64; opt out.
-          pre-script: |
-            if [ "$RUBY_TARGET" = "aarch64-linux" ]; then
-              export RUSTFLAGS="-C target-feature=-fix-cortex-a53-843419"
-            fi
+          # pre-script is spliced verbatim into a one-line command chain, so
+          # it must stay a single statement. The dock image's cross ld is too
+          # old for the Cortex-A53 erratum flag rustc adds by default on
+          # aarch64; opt out (empty string skips it on other platforms).
+          pre-script: ${{ matrix.platform == 'aarch64-linux' && 'export RUSTFLAGS="-C target-feature=-fix-cortex-a53-843419"' || '' }}
       - name: Upload gem artifact
         uses: actions/upload-artifact@v4
         with:
