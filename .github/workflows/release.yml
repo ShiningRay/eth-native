@@ -1,9 +1,10 @@
 name: Release
 
 # Publishes the ruby-platform source gem and precompiled binary gems
-# (x86_64-linux, aarch64-linux, x86_64-darwin, arm64-darwin; Windows is
-# intentionally not supported, see PLAN) to RubyGems via Trusted Publishing
-# (OIDC).
+# (x86_64-linux, aarch64-linux) to RubyGems via Trusted Publishing (OIDC).
+# macOS binary gems (x86_64-darwin, arm64-darwin) are temporarily not built
+# or published (2026-12-06; re-add the matrix entries when needed).
+# Windows is intentionally not supported, see PLAN.
 # The pending trusted publisher on rubygems.org must be registered as:
 #   gem name eth-native, owner ShiningRay, repo eth-native,
 #   workflow release.yml, environment release
@@ -56,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [x86_64-linux, aarch64-linux, x86_64-darwin, arm64-darwin]
+        platform: [x86_64-linux, aarch64-linux]
     steps:
       - uses: actions/checkout@v5
       - name: Exclude reference group for container bundle install
@@ -74,6 +75,12 @@ jobs:
         with:
           platform: ${{ matrix.platform }}
           ruby-versions: "4.0"
+          # The dock image's cross ld is too old for the Cortex-A53 erratum
+          # flag rustc adds by default for aarch64; opt out.
+          pre-script: |
+            if [ "$RUBY_TARGET" = "aarch64-linux" ]; then
+              export RUSTFLAGS="-C target-feature=-fix-cortex-a53-843419"
+            fi
       - name: Upload gem artifact
         uses: actions/upload-artifact@v4
         with:

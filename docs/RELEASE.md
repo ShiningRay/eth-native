@@ -41,9 +41,13 @@ v2.2.0；Bundler 4.x 移除 `bundle install --path`。
 ## 预编译 binary gem（双轨，已实施）
 
 Windows 未进入 CI，**不发布 Windows 包，不承诺 Windows 支持**（PLAN 约束）。
-平台矩阵：`x86_64-linux`、`aarch64-linux`、`x86_64-darwin`、`arm64-darwin`，
-全部只针对 CRuby 4.0（与 gemspec `required_ruby_version` 一致；交叉编译
-基于 rake-compiler-dock 1.12.0 镜像，`RUBY_CC_VERSION` 含 Ruby 4.0.2）。
+当前发布的平台矩阵：`x86_64-linux`、`aarch64-linux`（macOS 的
+`x86_64-darwin` / `arm64-darwin` 2026-12-06 起暂不构建不发布，需要时在
+release.yml cross-compile 矩阵加回），全部只针对 CRuby 4.0（与 gemspec
+`required_ruby_version` 一致；交叉编译基于 rake-compiler-dock 1.12.0
+镜像，`RUBY_CC_VERSION` 含 Ruby 4.0.2）。aarch64-linux 交叉构建需在
+pre-script 里 `RUSTFLAGS="-C target-feature=-fix-cortex-a53-843419"`，
+dock 镜像的交叉 ld 不认识 rustc 默认附加的该标志。
 
 机制：
 
