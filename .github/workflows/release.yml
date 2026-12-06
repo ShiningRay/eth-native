@@ -126,17 +126,12 @@ jobs:
       - name: Push gems, skipping versions already published
         run: |
           for f in pkg/*.gem; do
-            if ruby -e '
-              require "rubygems/package"
-              require "rubygems/spec_fetcher"
-              spec = Gem::Package.new(ARGV.fetch(0)).spec
-              dep = Gem::Dependency.new(spec.name, spec.version)
-              found = Gem::SpecFetcher.fetcher.spec_for_dependency(dep)
-                .first.to_a.any? { |(_, fetched, _)| fetched.platform == spec.platform }
-              exit(found ? 0 : 1)
-            ' "$f"; then
+            if out=$(gem push "$f" 2>&1); then
+              echo "pushed $(basename "$f")"
+            elif echo "$out" | grep -q "Repushing of gem versions is not allowed"; then
               echo "skip $(basename "$f") (already published)"
             else
-              gem push "$f"
+              echo "$out"
+              exit 1
             fi
           done
