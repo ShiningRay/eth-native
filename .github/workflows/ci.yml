@@ -27,6 +27,11 @@ jobs:
         with:
           toolchain: "1.85.0"
           components: rustfmt, clippy
+      - name: Install autotools for vendored libsecp256k1
+        # macos-latest images ship without autoreconf, which rbsecp256k1's
+        # vendored libsecp256k1 build needs (reference group only).
+        if: runner.os == 'macOS' && matrix.reference == 'with'
+        run: command -v autoreconf >/dev/null 2>&1 || brew install autoconf automake libtool
       - name: Configure bundle
         run: |
           if [ "${{ matrix.reference }}" = "without" ]; then
@@ -105,6 +110,8 @@ jobs:
         run: |
           mkdir -p .bundle
           printf -- '---\nBUNDLE_WITHOUT: "reference"\n' > .bundle/config
+      - name: Ensure cargo registry dir for the rb-sys-dock bind mount
+        run: mkdir -p "$HOME/.cargo/registry"
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"

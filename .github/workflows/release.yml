@@ -63,6 +63,8 @@ jobs:
         run: |
           mkdir -p .bundle
           printf -- '---\nBUNDLE_WITHOUT: "reference"\n' > .bundle/config
+      - name: Ensure cargo registry dir for the rb-sys-dock bind mount
+        run: mkdir -p "$HOME/.cargo/registry"
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"

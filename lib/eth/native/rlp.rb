@@ -48,7 +48,7 @@ module Eth
       rescue UnsupportedInput => e
         fallback(:encode, obj, e)
       rescue EncodingError => e
-        remap(e, ::Eth::Rlp::EncodingError)
+        remap(e, defined?(::Eth::Rlp) ? ::Eth::Rlp::EncodingError : nil)
       end
 
       # Decodes an RLP-encoded item, applying the reference string semantics
@@ -72,7 +72,7 @@ module Eth
       rescue UnsupportedInput => e
         fallback(:decode, data, e)
       rescue DecodingError => e
-        remap(e, ::Eth::Rlp::DecodingError)
+        remap(e, defined?(::Eth::Rlp) ? ::Eth::Rlp::DecodingError : nil)
       end
 
       # Delegates an input the native encoder marked as unsupported to the

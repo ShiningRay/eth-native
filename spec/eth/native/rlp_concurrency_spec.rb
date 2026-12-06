@@ -20,6 +20,8 @@ RSpec.describe Eth::Native::Rlp do
 
     fallback_input = { "a" => 1, "b" => [2, 3] }
     fallback_expected = Eth::Rlp.encode(fallback_input) if defined?(Eth::Rlp)
+    # Without gem 'eth', the loader keeps its own mirrored error classes.
+    decoding_error_class = defined?(Eth::Rlp) ? Eth::Rlp::DecodingError : described_class::DecodingError
     error_input = "\x81\x00".b
 
     errors = Queue.new
@@ -37,7 +39,7 @@ RSpec.describe Eth::Native::Rlp do
             errors << "fallback mismatch in thread #{t}" unless native.encode(fallback_input) == fallback_expected
           end
 
-          errors << "error path mismatch in thread #{t}" unless outcome { native.decode(error_input) }.is_a?(Eth::Rlp::DecodingError)
+          errors << "error path mismatch in thread #{t}" unless outcome { native.decode(error_input) }.is_a?(decoding_error_class)
         end
       rescue StandardError => e
         errors << "unexpected #{e.class}: #{e.message} in thread #{t}"
