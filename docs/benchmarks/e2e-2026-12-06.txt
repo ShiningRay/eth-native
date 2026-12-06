@@ -1,19 +1,19 @@
-ruby 4.0.6  eth 0.5.18  eth-native 0.1.0.pre  native=available
+ruby 4.0.6  eth 0.5.18  eth-native 0.1.0  native=available
 
 scenario                   backend      p50 ms     p95 ms     alloc/op
-tx sign (eip1559, full)    ruby          0.233      0.557        111.4
-tx sign (eip1559, full)    native        0.201      0.443        106.0
-tx signed encode           ruby          0.034      0.038          8.7
-tx signed encode           native        0.020      0.021          5.6
-tx decode (from hex)       ruby          0.174      0.345         64.3
-tx decode (from hex)       native        0.143      0.183         55.6
-contract call encode       ruby          0.007      0.010          3.3
-contract call encode       native        0.002      0.006          0.5
-event log decode x1000     ruby         65.882     68.894      31900.1
-event log decode x1000     native        1.061      1.166        250.1
-event log decode x10000 (ips only) ruby        629.240    689.450     319000.1
-event log decode x10000 (ips only) native       10.670     12.500       2500.1
-eip712 hash (mail)         ruby          0.082      0.094         35.9
+tx sign (eip1559, full)    ruby          0.231      0.524        113.8
+tx sign (eip1559, full)    native        0.229      0.682        108.4
+tx signed encode           ruby          0.035      0.040          8.7
+tx signed encode           native        0.020      0.034          5.6
+tx decode (from hex)       ruby          0.180      0.400         65.5
+tx decode (from hex)       native        0.145      0.333         56.8
+contract call encode       ruby          0.006      0.007          3.3
+contract call encode       native        0.002      0.002          0.5
+event log decode x1000     ruby         70.597     84.854      31900.1
+event log decode x1000     native        1.085      1.574        250.1
+event log decode x10000 (ips only) ruby        671.000    697.929     319000.1
+event log decode x10000 (ips only) native       10.906     12.729       2500.1
+eip712 hash (mail)         ruby          0.082      0.090         35.9
 
-EIP-712 profiling: 0.086 ms/call, 14 keccak calls, keccak 23.1%, ruby traversal 76.9%
-DECISION_INPUT eip712_traversal_share=76.9 keccak_share=23.1
+EIP-712 profiling: 0.09 ms/call, 14 keccak calls, keccak 22.6%, ruby traversal 77.4%
+DECISION_INPUT eip712_traversal_share=77.4 keccak_share=22.6

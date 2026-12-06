@@ -1,25 +1,102 @@
-              native     13.060k (± 5.7%) i/s   (76.57 μs/i) -     39.330k in   3.011458s
+ruby 4.0.6  eth 0.5.18  eth-native 0.1.0  native=true
+ruby 4.0.6 (2026-07-14 revision 03b6d3f889) +PRISM [arm64-darwin25]
+Warming up --------------------------------------
+           reference     3.944k i/100ms
+              native    62.025k i/100ms
+Calculating -------------------------------------
+           reference     35.488k (±13.5%) i/s   (28.18 μs/i) -    110.432k in   3.111853s
+              native    509.718k (±17.6%) i/s    (1.96 μs/i) -      1.551M in   3.042123s
+ruby 4.0.6 (2026-07-14 revision 03b6d3f889) +PRISM [arm64-darwin25]
+Warming up --------------------------------------
+           reference    52.000 i/100ms
+              native     1.195k i/100ms
+Calculating -------------------------------------
+           reference    514.792 (± 6.4%) i/s    (1.94 ms/i) -      1.560k in   3.030348s
+              native     11.568k (± 6.5%) i/s   (86.45 μs/i) -     35.850k in   3.099154s
+ruby 4.0.6 (2026-07-14 revision 03b6d3f889) +PRISM [arm64-darwin25]
+Warming up --------------------------------------
+           reference     6.000 i/100ms
+              native    72.000 i/100ms
+Calculating -------------------------------------
+           reference     62.944 (± 1.6%) i/s   (15.89 ms/i) -    192.000 in   3.050334s
+              native    716.387 (± 2.8%) i/s    (1.40 ms/i) -      2.160k in   3.015129s
+ruby 4.0.6 (2026-07-14 revision 03b6d3f889) +PRISM [arm64-darwin25]
+Warming up --------------------------------------
+           reference    16.959k i/100ms
+              native   102.911k i/100ms
+Calculating -------------------------------------
+           reference    165.567k (± 1.6%) i/s    (6.04 μs/i) -    508.770k in   3.072893s
+              native      1.113M (± 3.1%) i/s  (898.42 ns/i) -      3.396M in   3.051097s
+ruby 4.0.6 (2026-07-14 revision 03b6d3f889) +PRISM [arm64-darwin25]
+Warming up --------------------------------------
+           reference     6.696k i/100ms
+              native    39.024k i/100ms
+Calculating -------------------------------------
+           reference     67.606k (± 7.7%) i/s   (14.79 μs/i) -    207.576k in   3.070366s
+              native    354.366k (±14.3%) i/s    (2.82 μs/i) -      1.093M in   3.083457s
+ruby 4.0.6 (2026-07-14 revision 03b6d3f889) +PRISM [arm64-darwin25]
+Warming up --------------------------------------
+           reference    40.000 i/100ms
+              native   659.000 i/100ms
+Calculating -------------------------------------
+           reference    405.160 (± 2.0%) i/s    (2.47 ms/i) -      1.240k in   3.060517s
+              native      6.839k (± 1.7%) i/s  (146.23 μs/i) -     21.088k in   3.083626s
+ruby 4.0.6 (2026-07-14 revision 03b6d3f889) +PRISM [arm64-darwin25]
+Warming up --------------------------------------
+           reference    14.548k i/100ms
+              native    77.731k i/100ms
+Calculating -------------------------------------
+           reference    146.017k (± 2.0%) i/s    (6.85 μs/i) -    450.988k in   3.088605s
+              native    731.461k (± 7.6%) i/s    (1.37 μs/i) -      2.254M in   3.081778s
+ruby 4.0.6 (2026-07-14 revision 03b6d3f889) +PRISM [arm64-darwin25]
+Warming up --------------------------------------
+           reference   229.000 i/100ms
+              native     2.087k i/100ms
+Calculating -------------------------------------
+           reference      2.291k (± 2.4%) i/s  (436.48 μs/i) -      7.099k in   3.098603s
+              native     20.704k (± 3.9%) i/s   (48.30 μs/i) -     62.610k in   3.023992s
+ruby 4.0.6 (2026-07-14 revision 03b6d3f889) +PRISM [arm64-darwin25]
+Warming up --------------------------------------
+           reference    28.000 i/100ms
+              native   248.000 i/100ms
+Calculating -------------------------------------
+           reference    289.834 (± 2.1%) i/s    (3.45 ms/i) -    896.000 in   3.091430s
+              native      2.408k (± 3.7%) i/s  (415.33 μs/i) -      7.440k in   3.090070s
+ruby 4.0.6 (2026-07-14 revision 03b6d3f889) +PRISM [arm64-darwin25]
+Warming up --------------------------------------
+           reference    42.192k i/100ms
+              native    25.047k i/100ms
+Calculating -------------------------------------
+           reference    404.997k (± 9.4%) i/s    (2.47 μs/i) -      1.224M in   3.021178s
+              native    247.078k (± 2.0%) i/s    (4.05 μs/i) -    751.410k in   3.041187s
+ruby 4.0.6 (2026-07-14 revision 03b6d3f889) +PRISM [arm64-darwin25]
+Warming up --------------------------------------
+           reference   165.000 i/100ms
+              native     1.375k i/100ms
+Calculating -------------------------------------
+           reference      1.637k (± 5.1%) i/s  (610.79 μs/i) -      4.950k in   3.023390s
+              native     13.516k (± 1.0%) i/s   (73.99 μs/i) -     41.250k in   3.051962s
 
 scenario                 backend               ips     ±sd%     alloc/op     ΔRSS kB
-encode tx (12 fields)    reference         30181.8  2081.0%        123.5           0
-encode tx (12 fields)    native           513515.6 12761.0%          1.4           0 (17.0x faster)
-encode 1k integers       reference           424.5    47.0%      11140.3          16
-encode 1k integers       native            10764.9   789.0%          1.4           0 (25.4x faster)
-encode 1k nested         reference            37.4     8.0%      91094.3       -1168
-encode 1k nested         native              542.4   138.0%          1.4         288 (14.5x faster)
-encode 1KiB bytes        reference        172521.0  2972.0%         35.3           0
-encode 1KiB bytes        native          1121421.4 74014.0%          1.4           0 (6.5x faster)
-encode 64KiB bytes       reference         69339.4  5301.0%         35.3          16
-encode 64KiB bytes       native           417706.6 23125.0%          1.4           0 (6.0x faster)
-encode batch 100 tx      reference           382.3    37.0%      12422.3           0
-encode batch 100 tx      native             6301.8   670.0%          1.4           0 (16.5x faster)
-decode tx (12 fields)    reference        141444.9  9641.0%         72.3           0
-decode tx (12 fields)    native           756433.0 29928.0%         13.4           0 (5.3x faster)
-decode 1k integers       reference          2301.3   106.0%       5012.3           0
-decode 1k integers       native            20428.9  1852.0%       1001.4           0 (8.9x faster)
-decode 1k nested         reference           291.2    11.0%      36247.3           0
-decode 1k nested         native             2550.9   137.0%       8001.4           0 (8.8x faster)
-decode 64KiB bytes       reference        421930.0  6340.0%         23.3           0
-decode 64KiB bytes       native           233600.8 24068.0%          2.4           0 (1.8x slower)
-decode batch 100 tx      reference          1655.5    20.0%       6912.3           0
-decode batch 100 tx      native            13060.1   740.0%       1301.4           0 (7.9x faster)
+encode tx (12 fields)    reference         35487.5  4783.0%        123.5           0
+encode tx (12 fields)    native           509718.0 89545.0%          1.4           0 (14.4x faster)
+encode 1k integers       reference           514.8    33.0%      11140.3           0
+encode 1k integers       native            11567.7   748.0%          1.4           0 (22.5x faster)
+encode 1k nested         reference            62.9     1.0%      91094.3           0
+encode 1k nested         native              716.4    20.0%          1.4           0 (11.4x faster)
+encode 1KiB bytes        reference        165567.1  2693.0%         35.3           0
+encode 1KiB bytes        native          1113062.9 34936.0%          1.4           0 (6.7x faster)
+encode 64KiB bytes       reference         67606.3  5204.0%         35.3           0
+encode 64KiB bytes       native           354365.9 50687.0%          1.4           0 (5.2x faster)
+encode batch 100 tx      reference           405.2     8.0%      12422.3           0
+encode batch 100 tx      native             6838.7   116.0%          1.4           0 (16.9x faster)
+decode tx (12 fields)    reference        146016.7  2945.0%         72.3           0
+decode tx (12 fields)    native           731460.5 55412.0%         13.4           0 (5.0x faster)
+decode 1k integers       reference          2291.0    55.0%       5012.3           0
+decode 1k integers       native            20704.4   798.0%       1001.4           0 (9.0x faster)
+decode 1k nested         reference           289.8     6.0%      36247.3           0
+decode 1k nested         native             2407.7    90.0%       8001.4         128 (8.3x faster)
+decode 64KiB bytes       reference        404997.0 38190.0%         23.3           0
+decode 64KiB bytes       native           247077.9  4995.0%          2.4          48 (1.6x slower)
+decode batch 100 tx      reference          1637.2    84.0%       6912.3           0
+decode batch 100 tx      native            13515.9   130.0%       1301.4           0 (8.3x faster)
