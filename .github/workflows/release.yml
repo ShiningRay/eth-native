@@ -5,13 +5,42 @@ name: Release
 #   - rubygems.org: add a trusted publisher for gem `eth-native`
 #     (github ShiningRay / eth-native / release.yml / release)
 #   - GitHub: protect the `release` environment
+# The tag push does not trigger the branch CI, so the release is gated by a
+# full test job that must pass before the publish job runs.
 on:
   push:
     tags:
       - "v*"
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.85.0"
+          components: rustfmt, clippy
+      - name: Install bundle
+        run: bundle install --path vendor/bundle
+      - name: Check Rust formatting
+        working-directory: ext/eth_native
+        run: cargo fmt --check
+      - name: Lint Rust
+        working-directory: ext/eth_native
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Rust unit tests
+        working-directory: ext/eth_native
+        run: cargo test
+      - name: Compile and test
+        run: bundle exec rake compile spec
+
   release:
+    needs: test
     runs-on: ubuntu-latest
     environment: release
     permissions:
