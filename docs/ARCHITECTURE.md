@@ -6,7 +6,11 @@
 
 目标是把 Ruby 层的整包 RLP/ABI 编解码移入 Rust，减少解释执行、临时对象和 GC 压力。调用方仍使用 eth.rb 的密钥、交易、合约和 RPC API。
 
-当前仓库处于 **M0 工程基线**：只有扩展加载、自检和构建骨架。RLP、ABI、EIP-712 都尚未实现。
+当前进度：M0–M4 已完成。RLP 编解码与编译 Schema ABI 编解码均已实现并与
+eth.rb 0.5.18 参考实现逐字节、错误类别差分一致；fixed/real 家族与 packed
+编码显式回退 Ruby；EIP-712 经 profiling 决策不 native 化（见
+docs/benchmarks/e2e.md）。加载、自检、双后端 CI 与发布流程见
+docs/PLAN.md 与 docs/RELEASE.md。
 
 ## 2. 技术决定
 
@@ -51,11 +55,12 @@ Rust core：RLP / compiled ABI Schema / bounded decoder
 
 ## 4. 目标 API
 
-以下为计划接口，不代表当前已实现：
+已实现的接口：
 
 ```ruby
 Eth::Native.available? # => true / false
 Eth::Native.native_abi_version # => 1
+Eth::Native.disabled? # => ETH_NATIVE=0 时为 true
 
 Eth::Native::Rlp.encode(object) # => ASCII-8BIT String
 Eth::Native::Rlp.decode(data)   # => String / Array
@@ -64,6 +69,7 @@ schema = Eth::Native::Abi.compile(parsed_types)
 schema.encode(values)        # => ASCII-8BIT String
 schema.decode(data)          # => Array
 schema.decode_many(payloads) # => Array<Array>
+schema.native?               # => 编译失败（如 fixed/real）时为 false，整体回退 Ruby
 ```
 
 `Rlp` 模块名与 `Eth::Rlp` 分开，避免加载扩展就 monkey patch 核心库。eth.rb 侧的 opt-in 适配器在后续独立变更中实现。
