@@ -489,7 +489,7 @@ fn be32_from_hex(digits: &str) -> [u8; 32] {
         Cow::Borrowed(digits.as_bytes())
     };
     for (i, pair) in padded.chunks_exact(2).enumerate() {
-        word[32 - bytes_len + i] = nibble(pair[0]) << 4 | nibble(pair[1]);
+        word[32 - bytes_len + i] = (nibble(pair[0]) << 4) | nibble(pair[1]);
     }
     word
 }
@@ -600,12 +600,12 @@ fn hex_to_bin(ruby: &Ruby, bytes: &[u8]) -> Result<Vec<u8>, Fail> {
     }
     let mut out = Vec::with_capacity(body.len().div_ceil(2));
     if body.len() % 2 == 1 {
-        out.push(nibble(b'0') << 4 | nibble(body[0]));
+        out.push((nibble(b'0') << 4) | nibble(body[0]));
     }
     let start = if body.len() % 2 == 1 { 1 } else { 0 };
     let mut i = start;
     while i < body.len() {
-        out.push(nibble(body[i]) << 4 | nibble(body[i + 1]));
+        out.push((nibble(body[i]) << 4) | nibble(body[i + 1]));
         i += 2;
     }
     Ok(out)
@@ -620,7 +620,7 @@ fn integer_from_hex(ruby: &Ruby, digits: &str) -> Result<Value, Fail> {
         let word = be32_from_hex(digits);
         let mut n: u128 = 0;
         for &b in &word[16..] {
-            n = n << 8 | b as u128;
+            n = (n << 8) | b as u128;
         }
         return Ok(ruby.integer_from_u128(n).as_value());
     }

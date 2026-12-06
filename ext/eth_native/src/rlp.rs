@@ -531,7 +531,7 @@ fn length_from_prefix(data: &[u8], from: u128, ll: u128) -> Result<u128, DecFail
     let end = (from + ll).min(data.len() as u128) as usize;
     let mut value: u128 = 0;
     for &b in &data[begin..end] {
-        value = value << 8 | b as u128;
+        value = (value << 8) | b as u128;
     }
     Ok(value)
 }
