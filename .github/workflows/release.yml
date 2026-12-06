@@ -105,8 +105,9 @@ jobs:
           test "$tag" = "$lib_version" || (echo "tag $tag != version $lib_version" && exit 1)
       - name: Build source gem
         run: |
+          mkdir -p pkg
           gem build eth-native.gemspec
-          mv eth-native-*.gem pkg-source.gem.stash
+          mv eth-native-*.gem pkg/
       - name: Download binary gems
         uses: actions/download-artifact@v4
         with:
@@ -117,7 +118,6 @@ jobs:
         run: |
           mkdir -p pkg
           find artifacts -name '*.gem' -exec mv {} pkg/ \;
-          mv pkg-source.gem.stash pkg/
           ls -l pkg/
       - name: Configure trusted-publishing credentials
         uses: rubygems/configure-rubygems-credentials@v2.2.0
