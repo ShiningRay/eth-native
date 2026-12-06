@@ -1,14 +1,21 @@
 name: Release
 
-# Publishes the source gem to RubyGems via Trusted Publishing (OIDC).
+# Publishes the ruby-platform source gem and precompiled binary gems
+# (x86_64-linux, aarch64-linux, x86_64-darwin, arm64-darwin; Windows is
+# intentionally not supported, see PLAN) to RubyGems via Trusted Publishing
+# (OIDC).
 # The pending trusted publisher on rubygems.org must be registered as:
 #   gem name eth-native, owner ShiningRay, repo eth-native,
 #   workflow release.yml, environment release
 # The tag push does not trigger the branch CI, so the release is gated by a
 # full test job that must pass before the publish job runs.
+# Binary gems are cross-compiled with rb-sys-dock (oxidize-rb cross-gem
+# action) against Ruby 4.0, matching the gem's required_ruby_version.
 # The publish step pins configure-rubygems-credentials@v2.2.0 for its
 # `owner` input (required for the FIRST push of a new gem through a pending
-# trusted publisher; release-gem@v1 embeds an older version without it).
+# trusted publisher; release-gem@v1 embeds an older version without it) and
+# skips gems whose exact version+platform is already on rubygems.org, so
+# platform gems can be added later without bumping the version.
 on:
   push:
     tags:
@@ -43,8 +50,34 @@ jobs:
       - name: Compile and test
         run: bundle exec rake compile spec
 
-  release:
+  cross-compile:
     needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x86_64-linux, aarch64-linux, x86_64-darwin, arm64-darwin]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Exclude reference group for container bundle install
+        run: bundle config set --local without reference
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      - name: Cross-compile binary gem
+        uses: oxidize-rb/actions/cross-gem@v1
+        with:
+          platform: ${{ matrix.platform }}
+          ruby-versions: "4.0"
+      - name: Upload gem artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: eth-native-${{ matrix.platform }}
+          path: pkg/*.gem
+
+  release:
+    needs: [test, cross-compile]
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -55,24 +88,45 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: "1.85.0"
       - name: Verify version matches the tag
         run: |
           tag="${GITHUB_REF_NAME#v}"
           lib_version=$(ruby -I lib -r eth/native/version -e 'puts Eth::Native::VERSION')
           test "$tag" = "$lib_version" || (echo "tag $tag != version $lib_version" && exit 1)
       - name: Build source gem
-        run: gem build eth-native.gemspec
-      - name: Upload gem artifact
-        uses: actions/upload-artifact@v4
+        run: |
+          gem build eth-native.gemspec
+          mv eth-native-*.gem pkg-source.gem.stash
+      - name: Download binary gems
+        uses: actions/download-artifact@v4
         with:
-          name: eth-native-gem
-          path: eth-native-*.gem
+          path: artifacts
+          pattern: eth-native-*
+          merge-multiple: true
+      - name: Collect gems
+        run: |
+          mkdir -p pkg
+          find artifacts -name '*.gem' -exec mv {} pkg/ \;
+          mv pkg-source.gem.stash pkg/
+          ls -l pkg/
       - name: Configure trusted-publishing credentials
         uses: rubygems/configure-rubygems-credentials@v2.2.0
         with:
           owner: "66500" # RubyGems.org account ID of ShiningRay (required for first push)
-      - name: Push gem to RubyGems
-        run: gem push eth-native-*.gem
+      - name: Push gems, skipping versions already published
+        run: |
+          for f in pkg/*.gem; do
+            if ruby -e '
+              require "rubygems/package"
+              require "rubygems/spec_fetcher"
+              spec = Gem::Package.new(ARGV.fetch(0)).spec
+              dep = Gem::Dependency.new(spec.name, spec.version)
+              found = Gem::SpecFetcher.fetcher.spec_for_dependency(dep)
+                .first.to_a.any? { |(_, fetched, _)| fetched.platform == spec.platform }
+              exit(found ? 0 : 1)
+            ' "$f"; then
+              echo "skip $(basename "$f") (already published)"
+            else
+              gem push "$f"
+            fi
+          done

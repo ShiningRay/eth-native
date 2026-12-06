@@ -91,6 +91,44 @@ jobs:
             end
           '
 
+  binary-gem-smoke:
+    # Guards the release cross-compile path on every push: build the
+    # x86_64-linux binary gem with rb-sys-dock, then install and self-check
+    # it in a clean ruby:4.0.10-slim container with no Rust toolchain — the
+    # same conditions as the exchequer deployment build. The reference group
+    # (eth 0.5.18) is excluded so the container bundle install does not need
+    # system libsecp256k1.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Exclude reference group for container bundle install
+        run: bundle config set --local without reference
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      - name: Cross-compile binary gem
+        uses: oxidize-rb/actions/cross-gem@v1
+        with:
+          platform: x86_64-linux
+          ruby-versions: "4.0"
+      - name: Install and self-check in a clean container without Rust
+        run: |
+          cat > /tmp/selfcheck.rb <<'EOF'
+          require "eth/native"
+          raise "not available" unless Eth::Native.available?
+          raise "abi mismatch" unless Eth::Native.native_abi_version == Eth::Native::NATIVE_ABI_VERSION
+          encoded = Eth::Native::Rlp.encode([1, "x"])
+          raise "rlp broken" unless Eth::Native::Rlp.decode(encoded).is_a?(Array)
+          puts "binary gem self-check OK on #{RUBY_PLATFORM} #{RUBY_VERSION}"
+          EOF
+          docker run --rm -v "$PWD/pkg:/pkg:ro" -v /tmp/selfcheck.rb:/selfcheck.rb:ro \
+            --entrypoint sh ruby:4.0.10-slim -c '
+              if command -v cargo >/dev/null 2>&1; then echo "cargo present, invalid scenario" >&2; exit 1; fi
+              gem install --local /pkg/eth-native-*-x86_64-linux.gem
+              ruby /selfcheck.rb
+            '
+
   cargo-audit:
     runs-on: ubuntu-latest
     steps:

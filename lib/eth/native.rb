@@ -66,7 +66,14 @@ module Eth
           raise LoadError, "eth-native requires CRuby >= #{MINIMUM_RUBY_VERSION}, < #{MAXIMUM_RUBY_VERSION}; got #{RUBY_ENGINE} #{RUBY_VERSION}"
         end
 
-        require_relative "native/eth_native"
+        # Source gems compile the extension into the gem extension dir, while
+        # binary platform gems ship it under a versioned lib subdirectory that
+        # only the adjusted require_paths resolve.
+        begin
+          require_relative "native/eth_native"
+        rescue LoadError
+          require "eth/native/eth_native"
+        end
 
         @native_abi_version = ::EthNativeExt.__native_abi_version__
         unless @native_abi_version == NATIVE_ABI_VERSION
