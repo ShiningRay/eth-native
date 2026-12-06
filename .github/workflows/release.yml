@@ -1,12 +1,14 @@
 name: Release
 
 # Publishes the source gem to RubyGems via Trusted Publishing (OIDC).
-# Prerequisites (owner setup, see docs/RELEASE.md):
-#   - rubygems.org: add a trusted publisher for gem `eth-native`
-#     (github ShiningRay / eth-native / release.yml / release)
-#   - GitHub: protect the `release` environment
+# The pending trusted publisher on rubygems.org must be registered as:
+#   gem name eth-native, owner ShiningRay, repo eth-native,
+#   workflow release.yml, environment release
 # The tag push does not trigger the branch CI, so the release is gated by a
 # full test job that must pass before the publish job runs.
+# The publish step pins configure-rubygems-credentials@v2.2.0 for its
+# `owner` input (required for the FIRST push of a new gem through a pending
+# trusted publisher; release-gem@v1 embeds an older version without it).
 on:
   push:
     tags:
@@ -68,5 +70,9 @@ jobs:
         with:
           name: eth-native-gem
           path: eth-native-*.gem
-      - name: Release to RubyGems via Trusted Publishing
-        uses: rubygems/release-gem@v1
+      - name: Configure trusted-publishing credentials
+        uses: rubygems/configure-rubygems-credentials@v2.2.0
+        with:
+          owner: "66500" # RubyGems.org account ID of ShiningRay (required for first push)
+      - name: Push gem to RubyGems
+        run: gem push eth-native-*.gem
