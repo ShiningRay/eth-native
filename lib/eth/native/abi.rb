@@ -74,6 +74,12 @@ module Eth
           descriptor["bits"] = type.sub_type.to_i
         when "bytes"
           descriptor["bits"] = type.sub_type.empty? ? 0 : type.sub_type.to_i
+        when "ufixed", "ureal", "fixed", "real"
+          # Packed::Encoder maps byte size from the high part and scaling
+          # from the low part.
+          high, low = type.sub_type.split("x").map(&:to_i)
+          descriptor["bits"] = high
+          descriptor["decimals"] = low
         when "tuple"
           descriptor["comps"] = type.components.map { |c| type_descriptor(c) }
           descriptor["names"] = type.components.map(&:name)
@@ -83,6 +89,40 @@ module Eth
 
       def ensure_usable!
         raise DisabledError, "eth-native is disabled (ETH_NATIVE=0)" if ::Eth::Native.disabled?
+      end
+
+      # Encodes values in non-standard packed mode (`Eth::Abi.solidity_packed`
+      # parity). Type strings are parsed once per call like the reference;
+      # shapes the reference handles through its own string matching (inline
+      # tuples, Type objects, Float/BigDecimal values) fall back explicitly.
+      #
+      # @param type_strings [Array<String>] Solidity type strings.
+      # @param args [Array] the values, one per type.
+      # @return [String] the packed encoding in ASCII-8BIT.
+      def packed_encode(type_strings, args)
+        ensure_usable!
+        unless defined?(::Eth::Abi)
+          raise UnsupportedType, "packed encoding requires gem 'eth' for Type.parse"
+        end
+        unless type_strings.is_a?(Array) && type_strings.all? { |t| t.is_a?(String) } &&
+               type_strings.all? { |t| !t.include?("(") || t.start_with?("tuple(") }
+          return ::Eth::Abi.solidity_packed(type_strings, args)
+        end
+
+        descriptors = type_strings.map { |t| type_descriptor(::Eth::Abi::Type.parse(t)) }
+        ::EthNativeExt.__abi_packed_encode__(
+          ::EthNativeExt.__abi_packed_compile__(descriptors), args
+        )
+      rescue Abi::UnsupportedInput
+        if defined?(::Eth::Abi)
+          ::Eth::Abi.solidity_packed(type_strings, args)
+        else
+          raise
+        end
+      rescue Abi::EncodingError => e
+        Abi.remap(e, defined?(::Eth::Abi) ? ::Eth::Abi::EncodingError : nil)
+      rescue Abi::ValueOutOfBounds => e
+        Abi.remap(e, defined?(::Eth::Abi) ? ::Eth::Abi::ValueOutOfBounds : nil)
       end
 
       # Re-raises native errors as the eth.rb reference classes when eth.rb

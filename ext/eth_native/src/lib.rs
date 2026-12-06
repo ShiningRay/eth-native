@@ -18,6 +18,14 @@ fn init(ruby: &Ruby) -> Result<(), magnus::Error> {
     module.define_singleton_method("__abi_encode__", function!(abi::encode_entry, 2))?;
     module.define_singleton_method("__abi_decode__", function!(abi::decode_entry, 2))?;
     module.define_singleton_method("__abi_decode_many__", function!(abi::decode_many_entry, 2))?;
+    module.define_singleton_method(
+        "__abi_packed_compile__",
+        function!(abi::packed_compile_entry, 1),
+    )?;
+    module.define_singleton_method(
+        "__abi_packed_encode__",
+        function!(abi::packed_encode_entry, 2),
+    )?;
     abi::init(ruby)?;
     Ok(())
 }

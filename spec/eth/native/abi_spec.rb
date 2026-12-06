@@ -33,7 +33,9 @@ RSpec.describe Eth::Native::Abi, reference: true do
       expect(schema.encode([1, "x"])).to eq(Eth::Abi.encode(["uint256", "string"], [1, "x"]))
     end
 
-    it "delegates unsupported base types to the reference explicitly" do
+    it "delegates unsupported standard-encoder base types to the reference" do
+      # The standard encoder does not support the fixed/real family; the
+      # schema compiles to RubySchema and delegates explicitly.
       schema = described_class.compile([Eth::Abi::Type.parse("ufixed128x128")])
       expect(schema.native?).to be(false)
       expect(schema.encode([1.5])).to eq(Eth::Abi.encode(["ufixed128x128"], [1.5]))

@@ -41,6 +41,13 @@ enum Schema {
     /// `0` marks a dynamic length.
     Array(Box<Schema>, usize),
     Tuple(Vec<(Option<String>, Schema)>),
+    /// Packed fixed-point only (`ufixed`/`fixed`XxY): byte size and decimal
+    /// count follow the reference `Packed::Encoder` parameter mapping.
+    Fixed {
+        signed: bool,
+        byte_size: usize,
+        decimals: u32,
+    },
 }
 
 impl Schema {
@@ -61,7 +68,7 @@ impl Schema {
                 }
                 Some(total)
             }
-            Schema::Str | Schema::Bytes => None,
+            Schema::Str | Schema::Bytes | Schema::Fixed { .. } => None,
             _ => Some(32),
         }
     }
@@ -317,6 +324,10 @@ pub fn decode_many_entry(
 // ---------------------------------------------------------------------------
 
 fn parse_schema(ruby: &Ruby, node: Value) -> Result<Schema, Error> {
+    parse_descriptor(ruby, node, false)
+}
+
+fn parse_descriptor(ruby: &Ruby, node: Value, packed: bool) -> Result<Schema, Error> {
     let hash = match RHash::from_value(node) {
         Some(h) => h,
         None => {
@@ -376,12 +387,24 @@ fn parse_schema(ruby: &Ruby, node: Value) -> Result<Schema, Error> {
                     Some(n) => n.entry::<Option<String>>(i as isize)?,
                     None => None,
                 };
-                schemas.push((name, parse_schema(ruby, child)?));
+                schemas.push((name, parse_descriptor(ruby, child, packed)?));
             }
             Schema::Tuple(schemas)
         }
-        // real/ureal/fixed/ufixed and anything unknown: explicit rejection,
-        // no silent approximation (PLAN M3 second round adds fixed-point).
+        // real/ureal/fixed/ufixed: supported in packed encoding only, with
+        // the reference Packed::Encoder parameter mapping (byte size from
+        // the high part, scaling from the low part). The standard encoder
+        // rejects them explicitly, no silent approximation.
+        "ufixed" | "ureal" if packed => Schema::Fixed {
+            signed: false,
+            byte_size: (get_bits("bits").unwrap_or(0) / 8) as usize,
+            decimals: get_bits("decimals").unwrap_or(0),
+        },
+        "fixed" | "real" if packed => Schema::Fixed {
+            signed: true,
+            byte_size: (get_bits("bits").unwrap_or(0) / 8) as usize,
+            decimals: get_bits("decimals").unwrap_or(0),
+        },
         other => {
             return match abi_errors(ruby) {
                 Ok(e) => Err(Error::new(
@@ -647,6 +670,8 @@ fn encode_value(ruby: &Ruby, schema: &Schema, value: Value, out: &mut Vec<u8>) -
         }
         Schema::Array(elem, length) => encode_array(ruby, elem, *length, value, out),
         Schema::Tuple(comps) => encode_tuple(ruby, comps, value, out),
+        // unreachable: standard compile rejects the fixed family
+        Schema::Fixed { .. } => Err(encoding_error(ruby, "Unhandled type: fixed")),
     }
 }
 
@@ -1165,6 +1190,567 @@ fn encode_tuple(
 }
 
 // ---------------------------------------------------------------------------
+// packed (solidity_packed) encoding
+// ---------------------------------------------------------------------------
+
+/// Compiles a descriptor list for packed encoding; fixed-point family is
+/// accepted here (standard compile keeps rejecting it).
+pub fn packed_compile_entry(ruby: &Ruby, descriptors: Value) -> Result<AbiSchemaWrap, Error> {
+    let list = match RArray::from_value(descriptors) {
+        Some(l) => l,
+        None => {
+            return Err(Error::new(
+                ruby.exception_type_error(),
+                "descriptor list must be an Array",
+            ))
+        }
+    };
+    let mut schemas = Vec::with_capacity(list.len());
+    for i in 0..list.len() {
+        let node: Value = list.entry(i as isize)?;
+        schemas.push(parse_descriptor(ruby, node, true)?);
+    }
+    Ok(AbiSchemaWrap { schemas })
+}
+
+/// Packed encode, mirroring `Abi.solidity_packed`: no length wrapping, no
+/// head/tail, arrays concatenate element encodings, integers left-pad
+/// without truncation, and `Numeric` values are used as-is (no string
+/// coercion).
+pub fn packed_encode_entry(
+    ruby: &Ruby,
+    schema: &AbiSchemaWrap,
+    values: Value,
+) -> Result<RString, Error> {
+    match packed_encode_inner(ruby, &schema.schemas, values) {
+        Ok(out) => Ok(out),
+        Err(fail) => Err(fail.into_error(ruby)),
+    }
+}
+
+fn packed_encode_inner(ruby: &Ruby, schemas: &[Schema], values: Value) -> Result<RString, Fail> {
+    let args = match RArray::from_value(values) {
+        Some(a) => a,
+        None => {
+            return Err(Fail::Native(Error::new(
+                ruby.exception_arg_error(),
+                "Types and values must be the same length",
+            )));
+        }
+    };
+    if args.len() != schemas.len() {
+        // solidity_packed raises ArgumentError (not EncodingError) here
+        return Err(Fail::Native(Error::new(
+            ruby.exception_arg_error(),
+            "Types and values must be the same length",
+        )));
+    }
+    let mut out = Vec::new();
+    for (i, schema) in schemas.iter().enumerate() {
+        let value: Value = args.entry(i as isize)?;
+        packed_encode_value(ruby, schema, value, &mut out)?;
+    }
+    Ok(ruby.str_from_slice(&out))
+}
+
+fn packed_encode_value(
+    ruby: &Ruby,
+    schema: &Schema,
+    value: Value,
+    out: &mut Vec<u8>,
+) -> Result<(), Fail> {
+    match schema {
+        Schema::UInt(bits) => packed_uint(ruby, *bits, value, out),
+        Schema::Int(bits) => packed_int(ruby, *bits, value, out),
+        Schema::Bool => {
+            if value.equal(ruby.qtrue()).unwrap_or(false) {
+                out.push(1);
+                Ok(())
+            } else if value.equal(ruby.qfalse()).unwrap_or(false) {
+                out.push(0);
+                Ok(())
+            } else {
+                Err(encoding_error(
+                    ruby,
+                    format!("Argument is not bool: {}", display(ruby, value)),
+                ))
+            }
+        }
+        Schema::Address => packed_address(ruby, value, out),
+        Schema::Hash(bits) => {
+            if *bits == 0 || *bits > 32 {
+                return Err(encoding_error(
+                    ruby,
+                    format!("Argument too long: {}", display(ruby, value)),
+                ));
+            }
+            let s = match RString::from_value(value) {
+                Some(s) => s,
+                None => {
+                    return Err(encoding_error(
+                        ruby,
+                        format!("Expecting String: {}", display(ruby, value)),
+                    ))
+                }
+            };
+            // packed handle_hex_string uses `len === val.size / 2`
+            let bytes = unsafe { s.as_slice() };
+            let hex_shaped = bytes.starts_with(b"0x")
+                || bytes.starts_with(b"0X")
+                || (bytes.len() / 2 == (*bits / 8) as usize
+                    && bytes.iter().all(|&b| b.is_ascii_hexdigit()));
+            if hex_shaped {
+                out.extend_from_slice(&hex_to_bin(ruby, bytes)?);
+            } else {
+                out.extend_from_slice(bytes);
+            }
+            Ok(())
+        }
+        Schema::Str | Schema::Bytes => {
+            // `string(value)` checks is_a?(String) (subclasses pass)
+            let array_class = fetch_class(ruby, "String")?;
+            if !value.is_kind_of(array_class) {
+                return Err(Fail::Native(Error::new(
+                    ruby.exception_arg_error(),
+                    "Value must be a string",
+                )));
+            }
+            let s = RString::from_value(value).ok_or(Fail::Unsupported)?;
+            out.extend_from_slice(unsafe { s.as_slice() });
+            Ok(())
+        }
+        Schema::BytesN(n) => {
+            if !exact_string(ruby, value) {
+                return Err(encoding_error(
+                    ruby,
+                    format!("Expecting String: {}", display(ruby, value)),
+                ));
+            }
+            let s = RString::from_value(value).ok_or(Fail::Unsupported)?;
+            let raw = unsafe { s.as_slice() }.to_vec();
+            let hex_shaped = raw.starts_with(b"0x")
+                || raw.starts_with(b"0X")
+                || (raw.len() / 2 == *n as usize && raw.iter().all(|&b| b.is_ascii_hexdigit()));
+            let bytes = if hex_shaped {
+                hex_to_bin(ruby, &raw)?
+            } else {
+                raw
+            };
+            if bytes.len() != *n as usize {
+                return Err(Fail::Native(Error::new(
+                    ruby.exception_arg_error(),
+                    format!("Value must be a string of length {n}"),
+                )));
+            }
+            out.extend_from_slice(&bytes);
+            Ok(())
+        }
+        Schema::Fixed {
+            signed,
+            byte_size,
+            decimals,
+        } => packed_fixed(ruby, *signed, *byte_size, *decimals, value, out),
+        Schema::Array(elem, 0) => {
+            let array_class = fetch_class(ruby, "Array")?;
+            if !value.is_kind_of(array_class) {
+                // the reference simply calls values.map; unsupported shapes
+                // fall back so the reference raises its own errors
+                return Err(Fail::Unsupported);
+            }
+            let ary = match RArray::from_value(value) {
+                Some(a) => a,
+                None => return Err(Fail::Unsupported),
+            };
+            for i in 0..ary.len() {
+                let item: Value = ary.entry(i as isize)?;
+                packed_encode_value(ruby, elem, item, out)?;
+            }
+            Ok(())
+        }
+        Schema::Array(elem, length) => {
+            let array_class = fetch_class(ruby, "Array")?;
+            if !value.is_kind_of(array_class) {
+                return Err(Fail::Unsupported);
+            }
+            let ary = match RArray::from_value(value) {
+                Some(a) => a,
+                None => return Err(Fail::Unsupported),
+            };
+            if ary.len() != *length {
+                return Err(Fail::Native(Error::new(
+                    ruby.exception_arg_error(),
+                    "Array size does not match",
+                )));
+            }
+            for i in 0..ary.len() {
+                let item: Value = ary.entry(i as isize)?;
+                packed_encode_value(ruby, elem, item, out)?;
+            }
+            Ok(())
+        }
+        Schema::Tuple(comps) => {
+            let array_class = fetch_class(ruby, "Array")?;
+            if !value.is_kind_of(array_class) {
+                return Err(Fail::Unsupported);
+            }
+            let ary = match RArray::from_value(value) {
+                Some(a) => a,
+                None => return Err(Fail::Unsupported),
+            };
+            if ary.len() != comps.len() {
+                return Err(encoding_error(
+                    ruby,
+                    "Types and values must be the same length",
+                ));
+            }
+            for (i, (_, comp)) in comps.iter().enumerate() {
+                let item: Value = ary.entry(i as isize)?;
+                packed_encode_value(ruby, comp, item, out)?;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Packed `uint(N, value)`: 256-bit bounds then left-pad to N bytes with
+/// `Util#lpad` semantics (no truncation when longer).
+fn packed_uint(ruby: &Ruby, bits: u32, value: Value, out: &mut Vec<u8>) -> Result<(), Fail> {
+    let parsed = packed_numeric(ruby, value)?;
+    let (negative, hex_digits) = match parsed {
+        None => return Err(Fail::Unsupported),
+        Some(p) => p,
+    };
+    if negative {
+        return Err(value_out_of_bounds(
+            ruby,
+            format!(
+                "Number out of range: {}",
+                canonical_number_message(ruby, true, &hex_digits, value)
+            ),
+        ));
+    }
+    if !hex_fits_bits(&hex_digits, 256) {
+        return Err(value_out_of_bounds(
+            ruby,
+            format!(
+                "Number out of range: {}",
+                canonical_number_message(ruby, false, &hex_digits, value)
+            ),
+        ));
+    }
+    let byte_len = (bits / 8) as usize;
+    let word = be32_from_hex(&hex_digits);
+    let minimal_len = 32 - word.iter().take_while(|&&b| b == 0).count();
+    // `lpad` keeps longer values untouched
+    if minimal_len > byte_len {
+        out.extend_from_slice(&word[32 - minimal_len..]);
+    } else {
+        out.extend(std::iter::repeat_n(0u8, byte_len - minimal_len));
+        out.extend_from_slice(&word[32 - minimal_len..]);
+    }
+    Ok(())
+}
+
+/// Packed `int(N, value)`: INT_MAX/INT_MIN bounds then two's complement
+/// within N bytes (no truncation when longer).
+fn packed_int(ruby: &Ruby, bits: u32, value: Value, out: &mut Vec<u8>) -> Result<(), Fail> {
+    let parsed = packed_numeric(ruby, value)?;
+    let (negative, hex_digits) = match parsed {
+        None => return Err(Fail::Unsupported),
+        Some(p) => p,
+    };
+    if negative {
+        // magnitude <= 2**255 required by the INT_MAX/INT_MIN bound
+        if !hex_fits_bits(&hex_digits, 255) && !is_exact_pow2(&hex_digits, 255) {
+            return Err(value_out_of_bounds(
+                ruby,
+                format!(
+                    "Number out of range: {}",
+                    canonical_number_message(ruby, true, &hex_digits, value)
+                ),
+            ));
+        }
+    } else if !hex_fits_bits(&hex_digits, 255) {
+        return Err(value_out_of_bounds(
+            ruby,
+            format!(
+                "Number out of range: {}",
+                canonical_number_message(ruby, false, &hex_digits, value)
+            ),
+        ));
+    }
+
+    let byte_len = (bits / 8) as usize;
+    let real_bits = bits as usize;
+    let mut word = be32_from_hex(&hex_digits);
+    if negative {
+        // two's complement within 256 bits, then reduce modulo 2**real_bits
+        // by keeping the low `real_bits` bits (value was within bounds, so
+        // this reproduces `value.to_i % 2 ** real_size`)
+        negate32(&mut word);
+        mask_bits(&mut word, real_bits);
+    } else {
+        mask_bits(&mut word, real_bits);
+    }
+    let minimal_len = 32 - word.iter().take_while(|&&b| b == 0).count();
+    if minimal_len > byte_len {
+        out.extend_from_slice(&word[32 - minimal_len..]);
+    } else {
+        out.extend(std::iter::repeat_n(0u8, byte_len - minimal_len));
+        out.extend_from_slice(&word[32 - minimal_len..]);
+    }
+    Ok(())
+}
+
+/// Keeps the low `bits` bits of a 32-byte big-endian word.
+fn mask_bits(word: &mut [u8; 32], bits: usize) {
+    let keep_bytes = bits / 8;
+    let rem = bits % 8;
+    for b in word.iter_mut().take(32 - keep_bytes) {
+        *b = 0;
+    }
+    if rem > 0 && keep_bytes < 32 {
+        let idx = 32 - keep_bytes - 1;
+        word[idx] &= (1u8 << rem) - 1;
+    }
+}
+
+/// Packed numeric: Integer/Float only (the reference does not coerce
+/// strings here); BigDecimal shapes fall back to Ruby.
+fn packed_numeric(ruby: &Ruby, value: Value) -> Result<Option<(bool, String)>, Fail> {
+    if let Some(int) = Integer::from_value(value) {
+        if let Ok(i) = int.to_i64() {
+            let digits = dec_to_hex(&i.unsigned_abs().to_string());
+            return Ok(Some((i < 0, digits)));
+        }
+        let negative: bool = value.funcall("<", (0,)).map_err(Fail::Native)?;
+        if let Ok(n) = int.to_u128() {
+            return Ok(Some((negative, format!("{n:x}"))));
+        }
+        if let Ok(i) = int.to_i128() {
+            return Ok(Some((negative, format!("{:x}", i.unsigned_abs()))));
+        }
+        let abs: Value = value.funcall("abs", ()).map_err(Fail::Native)?;
+        let hex: RString = abs.funcall("to_s", (16,)).map_err(Fail::Native)?;
+        let digits = String::from_utf8_lossy(unsafe { hex.as_slice() })
+            .trim_start_matches('0')
+            .to_owned();
+        return Ok(Some((negative, digits)));
+    }
+    if let Some(f) = Float::from_value(value) {
+        let v = f.to_f64();
+        if !v.is_finite() {
+            return Ok(None);
+        }
+        // Ruby: Integer#to_i truncates toward zero; keep the same behaviour
+        let t = v.trunc();
+        if t.abs() < 1e30 {
+            let i = t as i128;
+            let digits = format!("{:x}", i.unsigned_abs());
+            return Ok(Some((i < 0, digits)));
+        }
+        return Ok(None);
+    }
+    let _ = ruby;
+    Ok(None)
+}
+
+/// Packed fixed-point: bounds against `2**decimals` on the unscaled value
+/// (the reference quirk), scaling by `10**decimals`, then uint/int of the
+/// scaled value with its own bounds.
+fn packed_fixed(
+    ruby: &Ruby,
+    signed: bool,
+    byte_size: usize,
+    decimals: u32,
+    value: Value,
+    out: &mut Vec<u8>,
+) -> Result<(), Fail> {
+    // Bounds are checked on the unscaled value: 0 <= value < 2**decimals
+    // (unsigned) or -2**(decimals-1) <= value < 2**(decimals-1) (signed).
+    let int_part_bound = decimals as usize; // 2**decimals
+    let (negative, int_digits) = decimal_parts(ruby, value)?;
+    let int_hex = dec_to_hex(&int_digits);
+    let int_part = int_hex.trim_start_matches('0');
+
+    // Bounds compare the integer part against 2**decimals in hex.
+    if signed {
+        let half = decimals.saturating_sub(1) as usize;
+        // negatives may be exactly -2**(decimals-1)
+        let ok = hex_fits_bits(int_part, half) || (negative && is_exact_pow2(int_part, half));
+        if !ok {
+            return Err(value_out_of_bounds(ruby, display(ruby, value)));
+        }
+    } else if negative || !hex_fits_bits(int_part, int_part_bound) {
+        return Err(value_out_of_bounds(ruby, display(ruby, value)));
+    }
+
+    // Integer values scale exactly (value * 10**decimals); Float/BigDecimal
+    // shapes fall back so the reference's own arithmetic and rounding apply
+    // verbatim.
+    let scaled_dec = mul_dec(&int_digits, &format!("1{}", "0".repeat(decimals as usize)));
+    let sdigits = dec_to_hex(&scaled_dec);
+    let sneg = negative;
+
+    if signed {
+        // int(scaled, byte_size): INT_MAX/INT_MIN bound on the scaled
+        // value, then two's complement modulo 2**(byte_size * 8)
+        if sneg {
+            if !hex_fits_bits(&sdigits, 255) && !is_exact_pow2(&sdigits, 255) {
+                return Err(value_out_of_bounds(
+                    ruby,
+                    format!("Number out of range: -{}", hex_to_dec(&sdigits)),
+                ));
+            }
+        } else if !hex_fits_bits(&sdigits, 255) {
+            return Err(value_out_of_bounds(
+                ruby,
+                format!("Number out of range: {}", hex_to_dec(&sdigits)),
+            ));
+        }
+        let mut word = be32_from_hex(&sdigits);
+        if sneg {
+            negate32(&mut word);
+        }
+        mask_bits(&mut word, byte_size * 8);
+        emit_packed_word(ruby, &word, byte_size, out)
+    } else {
+        // uint(scaled, byte_size): 256-bit bound, left-pad without masking
+        if !hex_fits_bits(&sdigits, 256) {
+            return Err(value_out_of_bounds(
+                ruby,
+                format!("Number out of range: {}", hex_to_dec(&sdigits)),
+            ));
+        }
+        emit_packed_word(ruby, &be32_from_hex(&sdigits), byte_size, out)
+    }
+}
+
+/// Decimal string multiplication (both operands are decimal digit strings).
+fn mul_dec(a: &str, b: &str) -> String {
+    let a: Vec<u8> = a.bytes().map(|c| c - b'0').collect();
+    let b: Vec<u8> = b.bytes().map(|c| c - b'0').collect();
+    let mut result = vec![0u8; a.len() + b.len()];
+    for i in 0..a.len() {
+        let da = a[a.len() - 1 - i] as u32;
+        let mut carry = 0u32;
+        for j in 0..b.len() {
+            let db = b[b.len() - 1 - j] as u32;
+            let v = result[i + j] as u32 + da * db + carry;
+            result[i + j] = (v % 10) as u8;
+            carry = v / 10;
+        }
+        let mut idx = i + b.len();
+        while carry > 0 {
+            let v = result[idx] as u32 + carry;
+            result[idx] = (v % 10) as u8;
+            carry = v / 10;
+            if idx == result.len() - 1 {
+                break;
+            }
+            idx += 1;
+        }
+    }
+    let s: String = result
+        .iter()
+        .rev()
+        .skip_while(|&&d| d == 0)
+        .map(|&d| (b'0' + d) as char)
+        .collect();
+    if s.is_empty() {
+        "0".to_owned()
+    } else {
+        s
+    }
+}
+
+/// Integer values only, as decimal digits: the fixed-point scaling is a
+/// decimal multiplication. Float/BigDecimal shapes fall back (the reference
+/// computes them via Float/BigDecimal arithmetic whose rounding must apply
+/// verbatim).
+fn decimal_parts(_ruby: &Ruby, value: Value) -> Result<(bool, String), Fail> {
+    if let Some(int) = Integer::from_value(value) {
+        if let Ok(i) = int.to_i64() {
+            return Ok((i < 0, i.unsigned_abs().to_string()));
+        }
+        let negative: bool = value.funcall("<", (0,)).map_err(Fail::Native)?;
+        let s: RString = value.funcall("to_s", ()).map_err(Fail::Native)?;
+        let text = String::from_utf8_lossy(unsafe { s.as_slice() }).into_owned();
+        let digits = text
+            .strip_prefix('-')
+            .unwrap_or(&text)
+            .trim_start_matches('0')
+            .to_owned();
+        return Ok((negative, digits));
+    }
+    Err(Fail::Unsupported)
+}
+
+fn emit_packed_word(
+    ruby: &Ruby,
+    word: &[u8; 32],
+    byte_size: usize,
+    out: &mut Vec<u8>,
+) -> Result<(), Fail> {
+    let minimal_len = 32 - word.iter().take_while(|&&b| b == 0).count();
+    let _ = ruby;
+    if minimal_len > byte_size {
+        out.extend_from_slice(&word[32 - minimal_len..]);
+    } else {
+        out.extend(std::iter::repeat_n(0u8, byte_size - minimal_len));
+        out.extend_from_slice(&word[32 - minimal_len..]);
+    }
+    Ok(())
+}
+
+/// Packed address: the four reference branches padded to 20 bytes.
+fn packed_address(ruby: &Ruby, value: Value, out: &mut Vec<u8>) -> Result<(), Fail> {
+    let address_class = fetch_class(ruby, "Eth::Address")?;
+    if value.is_kind_of(address_class) {
+        let s: RString = value.funcall("to_s", ())?;
+        let text = String::from_utf8_lossy(unsafe { s.as_slice() }).into_owned();
+        let hex = text.strip_prefix("0x").unwrap_or(&text);
+        let bytes = hex_to_bin(ruby, hex.as_bytes())?;
+        out.extend(std::iter::repeat_n(
+            0u8,
+            20usize.saturating_sub(bytes.len()),
+        ));
+        out.extend_from_slice(&bytes);
+        return Ok(());
+    }
+    if let Some(int) = Integer::from_value(value) {
+        if int.to_i64().map(|i| i < 0).unwrap_or(true) {
+            return Err(Fail::Native(Error::new(
+                ruby.exception_arg_error(),
+                format!("Integer invalid or out of range: {}", display(ruby, value)),
+            )));
+        }
+        let word = uint_word_from_integer(ruby, &int, value)?;
+        out.extend_from_slice(&word[12..]);
+        return Ok(());
+    }
+    if let Some(s) = RString::from_value(value) {
+        let bytes = unsafe { s.as_slice() };
+        if bytes.len() == 20 {
+            out.extend_from_slice(bytes);
+            return Ok(());
+        } else if bytes.len() == 40 {
+            let decoded = hex_to_bin(ruby, bytes)?;
+            out.extend_from_slice(&decoded);
+            return Ok(());
+        } else if bytes.len() == 42 && bytes.starts_with(b"0x") {
+            let decoded = hex_to_bin(ruby, &bytes[2..])?;
+            out.extend_from_slice(&decoded);
+            return Ok(());
+        }
+    }
+    Err(encoding_error(
+        ruby,
+        format!("Could not parse address: {}", display(ruby, value)),
+    ))
+}
+
+// ---------------------------------------------------------------------------
 // decoding
 // ---------------------------------------------------------------------------
 
@@ -1266,6 +1852,7 @@ fn nil_method_for(schema: &Schema) -> &'static str {
         Schema::Str | Schema::Bytes | Schema::Bool => "[]",
         Schema::Address => "unpack",
         Schema::Hash(_) | Schema::BytesN(_) => "[]",
+        Schema::Fixed { .. } => "sub",
     }
 }
 
@@ -1377,6 +1964,9 @@ fn decode_value(ruby: &Ruby, schema: &Schema, data: &[u8]) -> Result<Value, Fail
         }),
         Schema::Array(elem, length) => decode_array(ruby, elem, *length, data),
         Schema::Tuple(comps) => decode_tuple(ruby, comps, data),
+        // unreachable: packed encoding has no decoder and standard compile
+        // rejects the fixed family
+        Schema::Fixed { .. } => Err(decoding_error(ruby, "Unknown primitive type: fixed")),
     }
 }
 

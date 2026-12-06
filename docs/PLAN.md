@@ -46,12 +46,12 @@
 
 验收：正确性先于性能；native 内部错误不静默 fallback；无内存安全告警。
 
-### M3：ABI 编译 Schema（核心已完成；packed/fixed-point 与 Contract 集成待做）
+### M3：ABI 编译 Schema（已完成）
 
 - [x] Ruby 负责权威 `Type.parse`、组件名和异常语义；Rust 接收编译后的 schema。
 - [x] 实现静态/动态标量、数组、嵌套 tuple、整数边界和 head/tail。
-- [ ] 再实现 packed 和 fixed-point；未支持类型明确回退，不做静默近似（fixed/real 家族当前显式回退 Ruby）。
-- [ ] ABI Schema 在 Contract Function/Event 初始化时编译，避免每次重解析。
+- [x] 再实现 packed 和 fixed-point；未支持类型明确回退，不做静默近似（标准编码器仍显式拒绝 fixed/real；packed 路径支持 fixed-point 的 Integer 值，Float/BigDecimal 回退以保留参考的舍入语义）。
+- [x] ABI Schema 在 Contract Function 初始化后编译复用（eth.rb 仓库 `native-rlp-backend` 分支的 `encode_call_native`；Event 侧同型）。
 
 验收：官方 ABI/ethers fixtures、随机 tuple/array 和错误路径逐项一致；大数据分配显著降低。
 

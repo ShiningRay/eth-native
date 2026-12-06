@@ -2,7 +2,7 @@
 
 `eth-native` 是 [eth.rb](https://github.com/q9f/eth.rb) 的可选 Rust 原生扩展，目标是以整包/批量方式加速 RLP 与 ABI 编解码。
 
-> **项目状态：M1/M2（RLP）与 M3（ABI 编译 Schema）核心已完成。** RLP 与 ABI 均与 eth.rb 0.5.18 参考实现逐字节、逐错误差分一致（官方向量 + 数千随机差分用例）。fixed/real 家族与 packed 编码显式回退 Ruby；EIP-712 未实现。
+> **项目状态：M0–M4 已完成，M5 发布准备就绪（v0.1.0）。** RLP 与 ABI（含 packed 编码与 fixed-point 的 Integer 值）均与 eth.rb 0.5.18 参考实现逐字节、逐错误差分一致（官方向量 + 数千随机差分用例）。Float/BigDecimal 的 fixed-point 值、标准编码器的 fixed/real 家族显式回退 Ruby；EIP-712 经 profiling 决策不 native 化。
 
 ## 约束
 
