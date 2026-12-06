@@ -2,6 +2,7 @@
 
 require_relative "native/version"
 require_relative "native/rlp"
+require_relative "native/abi"
 
 module Eth
   # Optional Rust native acceleration for eth.rb.

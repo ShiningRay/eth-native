@@ -2,7 +2,7 @@
 
 `eth-native` 是 [eth.rb](https://github.com/q9f/eth.rb) 的可选 Rust 原生扩展，目标是以整包/批量方式加速 RLP 与 ABI 编解码。
 
-> **项目状态：M1/M2（RLP 编解码）已完成，M3（ABI）进行中。** RLP 编解码与 eth.rb 0.5.18 参考实现逐字节、逐错误差分一致（官方向量 + 1400+ 随机差分用例）；ABI 尚未实现。
+> **项目状态：M1/M2（RLP）与 M3（ABI 编译 Schema）核心已完成。** RLP 与 ABI 均与 eth.rb 0.5.18 参考实现逐字节、逐错误差分一致（官方向量 + 数千随机差分用例）。fixed/real 家族与 packed 编码显式回退 Ruby；EIP-712 未实现。
 
 ## 约束
 
@@ -20,6 +20,9 @@
 - `Eth::Native.disabled?` 报告 `ETH_NATIVE=0` 是否禁用适配器。
 - `Eth::Native::Rlp.encode/decode`：整棵树一次边界跨越的 RLP 编解码，
   与参考实现逐字节、错误类别与稳定消息一致。
+- `Eth::Native::Abi.compile(parsed_types)` → Schema（`encode`/`decode`/`decode_many`/
+  `native?`）：编译一次复用，覆盖 uint/int/address/bool/bytes(N)/hash(N)/string/
+  数组/嵌套 tuple；fixed、real 家族编译为 RubySchema 显式回退。
 
 ```ruby
 require "eth/native"
@@ -29,6 +32,11 @@ Eth::Native.native_abi_version   # => 1
 
 Eth::Native::Rlp.encode([1, "two", [3]])   # => ASCII-8BIT RLP bytes
 Eth::Native::Rlp.decode("\xc3\x01\x83two") # => ["\x01", "two", []]
+
+schema = Eth::Native::Abi.compile([Eth::Abi::Type.parse("uint256"), Eth::Abi::Type.parse("string")])
+schema.encode([12345, "hello"])            # => ABI-encoded payload
+schema.decode(payload)                     # => [12345, "hello"]
+schema.decode_many(payloads)               # => 批量解码
 ```
 
 语义要点：
@@ -43,7 +51,8 @@ Eth::Native::Rlp.decode("\xc3\x01\x83two") # => ["\x01", "two", []]
 - `ETH_NATIVE=0` 显式禁用 `Eth::Native::Rlp`（抛 `DisabledError`）；
   `ETH_NATIVE=1` 只表达意愿，不能绕过加载自检。
 - 深度上限 256 层，超限回退 Ruby。基准与已知代价见
-  [docs/benchmarks/rlp.md](docs/benchmarks/rlp.md)。
+  [docs/benchmarks/rlp.md](docs/benchmarks/rlp.md) 与
+  [docs/benchmarks/abi.md](docs/benchmarks/abi.md)。
 
 ## 本地开发
 

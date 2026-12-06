@@ -1,0 +1,26 @@
+              native    96.000 i/100ms
+Calculating -------------------------------------
+           reference     11.195 (±17.9%) i/s   (89.33 ms/i) -     35.000 in   3.126444s
+              native      1.037k (±11.8%) i/s  (964.65 μs/i) -      3.168k in   3.056001s
+
+scenario                   backend               ips     ±sd%       alloc/op     ΔRSS kB
+encode uint256[1000]       reference           405.0    12.8%        17202.2          16
+encode uint256[1000]       native             3347.0    12.3%            2.9           0 (8.3x faster)
+encode string[1000]        reference           114.6     7.9%        42558.8          96
+encode string[1000]        native             3829.7     6.6%         1002.9           0 (33.4x faster)
+encode event-tuple[1000]   reference            28.9    13.9%       198116.8        3936
+encode event-tuple[1000]   native              314.3     8.3%        10962.9        2112 (10.9x faster)
+encode 64KiB bytes         reference         51090.0     8.9%           80.8           0
+encode 64KiB bytes         native           133014.7    12.2%            2.9           0 (2.6x faster)
+encode batch 1000 rows     reference            22.5     8.9%       416252.8           0
+encode batch 1000 rows     native              526.3     5.7%         7001.9           0 (23.4x faster)
+decode uint256[1000]       reference           539.8     9.4%        22075.8           0
+decode uint256[1000]       native             5896.1     9.5%            2.9           0 (10.9x faster)
+decode string[1000]        reference           284.7    26.7%        26074.8         -80
+decode string[1000]        native            12502.0    16.0%         1002.9          64 (43.9x faster)
+decode event-tuple[1000]   reference            18.5    21.6%       452248.8        1232
+decode event-tuple[1000]   native              894.5    12.9%         5978.9           0 (48.3x faster)
+decode 64KiB bytes         reference        149663.5    11.6%           66.8           0
+decode 64KiB bytes         native           113762.7     9.4%            4.9           0 (1.3x slower)
+decode_many 1000 rows      reference            11.2    17.9%       748333.8           0
+decode_many 1000 rows      native             1036.6    11.8%         4034.9           0 (92.6x faster)

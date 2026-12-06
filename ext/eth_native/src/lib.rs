@@ -1,3 +1,4 @@
+mod abi;
 mod rlp;
 
 use magnus::{function, Object, Ruby};
@@ -13,6 +14,11 @@ fn init(ruby: &Ruby) -> Result<(), magnus::Error> {
     module.define_singleton_method("__native_abi_version__", function!(native_abi_version, 0))?;
     module.define_singleton_method("__rlp_encode__", function!(rlp::encode_entry, 1))?;
     module.define_singleton_method("__rlp_decode__", function!(rlp::decode_entry, 1))?;
+    module.define_singleton_method("__abi_compile__", function!(abi::compile_entry, 1))?;
+    module.define_singleton_method("__abi_encode__", function!(abi::encode_entry, 2))?;
+    module.define_singleton_method("__abi_decode__", function!(abi::decode_entry, 2))?;
+    module.define_singleton_method("__abi_decode_many__", function!(abi::decode_many_entry, 2))?;
+    abi::init(ruby)?;
     Ok(())
 }
 
