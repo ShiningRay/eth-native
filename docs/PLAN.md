@@ -55,11 +55,11 @@
 
 验收：官方 ABI/ethers fixtures、随机 tuple/array 和错误路径逐项一致；大数据分配显著降低。
 
-### M4：真实负载与 EIP-712 决策
+### M4：真实负载与 EIP-712 决策（已完成）
 
-- 建立 tx encode/sign/decode、合约调用、1k/10k event log 的端到端基准。
-- 先验证 eth.rb 侧 type/schema 缓存，再判断 EIP-712 是否需要整体 native。
-- 只有 profiling 证明 Ruby 遍历仍是瓶颈，才新增 EIP-712 native 模块。
+- [x] 建立 tx encode/sign/decode、合约调用、1k/10k event log 的端到端基准（docs/benchmarks/e2e.md）。
+- [x] 先验证 eth.rb 侧 type/schema 缓存（`FunctionInput` 初始化时已缓存 Type，参考实现无每次重解析），再判断 EIP-712 是否需要整体 native。
+- [x] 只有 profiling 证明 Ruby 遍历仍是瓶颈，才新增 EIP-712 native 模块（遍历占 76.9%，但 EIP-712 格式独立于 RLP/ABI、无真实瓶颈证据，决策：0.1.0 不新增，留档 docs/benchmarks/e2e.md）。
 
 验收：以真实负载 p50/p95、吞吐、分配、RSS 决定范围；没有收益的路径不 native 化。
 
