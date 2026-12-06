@@ -60,7 +60,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Exclude reference group for container bundle install
-        run: bundle config set --local without reference
+        run: |
+          mkdir -p .bundle
+          printf -- '---\nBUNDLE_WITHOUT: "reference"\n' > .bundle/config
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"

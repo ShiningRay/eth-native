@@ -22,8 +22,9 @@ RSpec.describe Eth::Native do
   end
 
   describe ".VERSION" do
-    it "is the 0.1.0 release candidate" do
-      expect(described_class::VERSION).to eq("0.1.0")
+    it "matches the gemspec version as a non-prerelease Gem::Version" do
+      gemspec = Gem::Specification.load(File.expand_path("../../eth-native.gemspec", __dir__))
+      expect(described_class::VERSION).to eq(gemspec.version.to_s)
       expect(Gem::Version.new(described_class::VERSION).prerelease?).to be false
     end
   end
