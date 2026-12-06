@@ -25,8 +25,10 @@ jobs:
         with:
           toolchain: "1.85.0"
           components: rustfmt, clippy
-      - name: Install bundle
-        run: bundle install --path vendor/bundle
+      - name: Configure and install bundle
+        run: |
+          bundle config set --local path vendor/bundle
+          bundle install
       - name: Check Rust formatting
         working-directory: ext/eth_native
         run: cargo fmt --check

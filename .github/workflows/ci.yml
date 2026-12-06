@@ -17,8 +17,6 @@ jobs:
         # gem works without eth installed.
         reference: [with, without]
     runs-on: ${{ matrix.os }}
-    env:
-      BUNDLE_WITHOUT: ${{ matrix.reference == 'without' && 'reference' || '' }}
     steps:
       - uses: actions/checkout@v5
       - uses: ruby/setup-ruby@v1
@@ -29,8 +27,14 @@ jobs:
         with:
           toolchain: "1.85.0"
           components: rustfmt, clippy
+      - name: Configure bundle
+        run: |
+          if [ "${{ matrix.reference }}" = "without" ]; then
+            bundle config set --local without reference
+          fi
+          bundle config set --local path vendor/bundle
       - name: Install bundle
-        run: bundle install --path vendor/bundle
+        run: bundle install
       - name: Check Rust formatting
         working-directory: ext/eth_native
         run: cargo fmt --check
