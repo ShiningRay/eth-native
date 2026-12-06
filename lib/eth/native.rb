@@ -1,12 +1,13 @@
 # frozen_string_literal: true
 
 require_relative "native/version"
+require_relative "native/rlp"
 
 module Eth
   # Optional Rust native acceleration for eth.rb.
   #
-  # M0 only exposes runtime capability checks. RLP and ABI acceleration are
-  # not implemented yet.
+  # Currently accelerates whole-payload RLP encode/decode; ABI acceleration
+  # is not implemented yet.
   module Native
     # Native ABI version implemented by the compiled extension.
     NATIVE_ABI_VERSION = 1
@@ -33,6 +34,14 @@ module Eth
       # @return [Boolean] true when the compiled extension passed self-check.
       def available?
         !!@available
+      end
+
+      # Reports whether native acceleration is disabled by ETH_NATIVE=0.
+      # ETH_NATIVE=1 only expresses intent and never bypasses self-checks.
+      #
+      # @return [Boolean] true when the adapter is explicitly disabled.
+      def disabled?
+        ENV["ETH_NATIVE"] == "0"
       end
 
       # Returns the native ABI version reported by the compiled extension.

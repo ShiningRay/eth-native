@@ -1,4 +1,6 @@
-use magnus::{Error, Object, Ruby};
+mod rlp;
+
+use magnus::{function, Object, Ruby};
 
 /// Native ABI version exported to Ruby.
 ///
@@ -6,12 +8,11 @@ use magnus::{Error, Object, Ruby};
 /// extension load so a mismatched binary fails before any accelerated method
 /// can be called.
 #[magnus::init]
-fn init(ruby: &Ruby) -> Result<(), Error> {
+fn init(ruby: &Ruby) -> Result<(), magnus::Error> {
     let module = ruby.define_module("EthNativeExt")?;
-    module.define_singleton_method(
-        "__native_abi_version__",
-        magnus::function!(native_abi_version, 0),
-    )?;
+    module.define_singleton_method("__native_abi_version__", function!(native_abi_version, 0))?;
+    module.define_singleton_method("__rlp_encode__", function!(rlp::encode_entry, 1))?;
+    module.define_singleton_method("__rlp_decode__", function!(rlp::decode_entry, 1))?;
     Ok(())
 }
 

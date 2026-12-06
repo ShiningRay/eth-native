@@ -1,0 +1,25 @@
+              native     13.060k (± 5.7%) i/s   (76.57 μs/i) -     39.330k in   3.011458s
+
+scenario                 backend               ips     ±sd%     alloc/op     ΔRSS kB
+encode tx (12 fields)    reference         30181.8  2081.0%        123.5           0
+encode tx (12 fields)    native           513515.6 12761.0%          1.4           0 (17.0x faster)
+encode 1k integers       reference           424.5    47.0%      11140.3          16
+encode 1k integers       native            10764.9   789.0%          1.4           0 (25.4x faster)
+encode 1k nested         reference            37.4     8.0%      91094.3       -1168
+encode 1k nested         native              542.4   138.0%          1.4         288 (14.5x faster)
+encode 1KiB bytes        reference        172521.0  2972.0%         35.3           0
+encode 1KiB bytes        native          1121421.4 74014.0%          1.4           0 (6.5x faster)
+encode 64KiB bytes       reference         69339.4  5301.0%         35.3          16
+encode 64KiB bytes       native           417706.6 23125.0%          1.4           0 (6.0x faster)
+encode batch 100 tx      reference           382.3    37.0%      12422.3           0
+encode batch 100 tx      native             6301.8   670.0%          1.4           0 (16.5x faster)
+decode tx (12 fields)    reference        141444.9  9641.0%         72.3           0
+decode tx (12 fields)    native           756433.0 29928.0%         13.4           0 (5.3x faster)
+decode 1k integers       reference          2301.3   106.0%       5012.3           0
+decode 1k integers       native            20428.9  1852.0%       1001.4           0 (8.9x faster)
+decode 1k nested         reference           291.2    11.0%      36247.3           0
+decode 1k nested         native             2550.9   137.0%       8001.4           0 (8.8x faster)
+decode 64KiB bytes       reference        421930.0  6340.0%         23.3           0
+decode 64KiB bytes       native           233600.8 24068.0%          2.4           0 (1.8x slower)
+decode batch 100 tx      reference          1655.5    20.0%       6912.3           0
+decode batch 100 tx      native            13060.1   740.0%       1301.4           0 (7.9x faster)

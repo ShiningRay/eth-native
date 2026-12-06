@@ -2,7 +2,7 @@
 
 `eth-native` 是 [eth.rb](https://github.com/q9f/eth.rb) 的可选 Rust 原生扩展，目标是以整包/批量方式加速 RLP 与 ABI 编解码。
 
-> **项目状态：M0 工程基线。** 当前仓库只有方案、计划，以及一个真实可编译加载的最小 Rust 扩展。RLP、ABI、EIP-712 尚未实现，README 中没有可发布的性能承诺。
+> **项目状态：M1/M2（RLP 编解码）已完成，M3（ABI）进行中。** RLP 编解码与 eth.rb 0.5.18 参考实现逐字节、逐错误差分一致（官方向量 + 1400+ 随机差分用例）；ABI 尚未实现。
 
 ## 约束
 
@@ -17,14 +17,33 @@
 - `Eth::Native.native_abi_version` 由 Rust 扩展提供。
 - `Eth::Native.available?` 报告当前进程是否成功加载原生扩展。
 - `Eth::Native.ruby_version_supported?` 检查 CRuby 4.0 运行时要求。
-- 加载阶段校验引擎、Ruby 版本和 native ABI 版本。
+- `Eth::Native.disabled?` 报告 `ETH_NATIVE=0` 是否禁用适配器。
+- `Eth::Native::Rlp.encode/decode`：整棵树一次边界跨越的 RLP 编解码，
+  与参考实现逐字节、错误类别与稳定消息一致。
 
 ```ruby
 require "eth/native"
 
 Eth::Native.available?           # => true
 Eth::Native.native_abi_version   # => 1
+
+Eth::Native::Rlp.encode([1, "two", [3]])   # => ASCII-8BIT RLP bytes
+Eth::Native::Rlp.decode("\xc3\x01\x83two") # => ["\x01", "two", []]
 ```
+
+语义要点：
+
+- 只原生处理 `Integer`（非负）、精确 `String`、精确 `Array` 组成的树；
+  `Rlp::Data`、自定义 sedes、Hash 等其他 Enumerable、负数在加载了
+  eth.rb 时自动回退参考实现（抛出与参考一致的异常），未安装 eth.rb 时
+  抛 `Eth::Native::Rlp::UnsupportedInput`。
+- 解码保留参考的 hex/binary 输入启发式、canonical 检查、截断/越界/多余
+  尾字节行为与输出编码（ASCII-8BIT）。
+- 原生内部错误不静默回退；只有明确标记为 unsupported 的输入才走 Ruby。
+- `ETH_NATIVE=0` 显式禁用 `Eth::Native::Rlp`（抛 `DisabledError`）；
+  `ETH_NATIVE=1` 只表达意愿，不能绕过加载自检。
+- 深度上限 256 层，超限回退 Ruby。基准与已知代价见
+  [docs/benchmarks/rlp.md](docs/benchmarks/rlp.md)。
 
 ## 本地开发
 
@@ -33,7 +52,8 @@ Eth::Native.native_abi_version   # => 1
 ```shell
 bundle install
 bundle exec rake compile
-bundle exec rspec
+bundle exec rspec           # 含官方向量与随机差分（需 Gemfile 中的 eth 0.5.18）
+cargo test                  # 在 ext/eth_native 下
 ```
 
 `rake compile` 产物位于 `lib/eth/native/eth_native.{so,bundle,dll}`，由 `require "eth/native"` 加载。
