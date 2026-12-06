@@ -1,0 +1,13 @@
+/target/
+/ext/eth_native/target/
+/tmp/
+/pkg/
+*.gem
+/lib/eth/native/eth_native.so
+/lib/eth/native/eth_native.bundle
+/lib/eth/native/eth_native.dll
+/ext/eth_native/Makefile
+/ext/eth_native/*.o
+/ext/eth_native/*.d
+/.bundle/
+/Gemfile.lock

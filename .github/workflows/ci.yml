@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.85.0"
+          components: rustfmt, clippy
+      - name: Check Rust formatting
+        working-directory: ext/eth_native
+        run: cargo fmt --check
+      - name: Lint Rust
+        working-directory: ext/eth_native
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Compile and test
+        run: bundle exec rake compile spec
+      - name: Build source gem
+        run: gem build eth-native.gemspec

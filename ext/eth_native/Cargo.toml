@@ -1,0 +1,22 @@
+[package]
+name = "eth-native"
+version = "0.1.0-pre"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+description = "Optional Rust native acceleration for eth.rb"
+publish = false
+
+[lib]
+name = "eth_native"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+magnus = { version = "0.9", default-features = false, features = ["io"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = "symbols"
