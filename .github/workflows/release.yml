@@ -57,7 +57,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [x86_64-linux, aarch64-linux]
+        # x86_64-linux only for now: the aarch64-linux cross build in
+        # rake-compiler-dock 1.12.0 fails when a rustc unit compiled with
+        # --target aarch64 links via the host gcc (unknown
+        # --fix-cortex-a53-843419 for the host ld); re-enable after the dock
+        # image or rb-sys fixes the linker plumbing.
+        platform: [x86_64-linux]
     steps:
       - uses: actions/checkout@v5
       - name: Exclude reference group for container bundle install
@@ -75,13 +80,6 @@ jobs:
         with:
           platform: ${{ matrix.platform }}
           ruby-versions: "4.0"
-          # pre-script is spliced verbatim into a one-line command chain, so
-          # it must stay a single statement. The dock image's cross ld is too
-          # old for the Cortex-A53 erratum flag rustc adds by default for
-          # aarch64 targets; opt out via the target-scoped RUSTFLAGS (plain
-          # RUSTFLAGS only reaches host builds and warns about the unknown
-          # feature there).
-          pre-script: ${{ matrix.platform == 'aarch64-linux' && 'export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C target-feature=-fix-cortex-a53-843419"' || '' }}
       - name: Upload gem artifact
         uses: actions/upload-artifact@v4
         with:
