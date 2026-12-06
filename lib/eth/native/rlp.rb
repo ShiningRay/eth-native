@@ -79,9 +79,18 @@ module Eth
       # pure-Ruby reference implementation, so its exact semantics (custom
       # sedes, other enumerables, `Rlp::Data`, negative integers, ...) are
       # preserved. Native-internal failures never reach this path.
+      #
+      # Calls the reference encoder/decoder directly instead of
+      # `Eth::Rlp.encode/decode`: when eth.rb itself has opted in to the
+      # native backend, the routing methods would re-enter this module and
+      # recurse.
       def fallback(method, arg, unsupported)
         if defined?(::Eth::Rlp)
-          ::Eth::Rlp.public_send(method, arg)
+          if method == :encode
+            ::Eth::Rlp::Encoder.perform(arg)
+          else
+            ::Eth::Rlp::Decoder.perform(arg)
+          end
         else
           raise UnsupportedInput,
             "#{unsupported.message}; the pure-Ruby fallback requires gem 'eth'"
