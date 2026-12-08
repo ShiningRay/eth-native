@@ -141,6 +141,27 @@ RSpec.describe Eth::Native::Abi, reference: true do
       expect(results).to eq(payloads.map { |p| Eth::Abi.decode([type], p) })
     end
 
+    it "keeps decode_many results alive through GC pressure" do
+      # Regression for issue #1: intermediate results held only in a Rust
+      # Vec were invisible to the GC and could be collected mid-batch.
+      type = Eth::Abi::Type.parse("(string,string,uint256[])")
+      schema = described_class.compile([type])
+      payload = Eth::Abi.encode([type], [["a" * 100, "b" * 100, (1..32).to_a]])
+      payloads = Array.new(8) { payload }
+
+      previous_stress = GC.stress
+      begin
+        GC.stress = true
+        results = schema.decode_many(payloads)
+      ensure
+        GC.stress = previous_stress
+      end
+
+      expected = Eth::Abi.decode([type], payload)
+      expect(results.length).to eq(payloads.length)
+      expect(results).to all(eq(expected))
+    end
+
     it "preserves error categories and messages on encode" do
       schema = described_class.compile([
         Eth::Abi::Type.parse("uint8"), Eth::Abi::Type.parse("int8"),

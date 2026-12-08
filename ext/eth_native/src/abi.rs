@@ -290,10 +290,7 @@ pub fn decode_entry(ruby: &Ruby, schema: &AbiSchemaWrap, data: Value) -> Result<
         copy.extend_from_slice(unsafe { input.as_slice() });
         copy
     };
-    match decode_inner(ruby, &schema.schemas, &bytes) {
-        Ok(values) => Ok(ruby.ary_new_from_values(&values)),
-        Err(fail) => Err(fail.into_error(ruby)),
-    }
+    decode_inner(ruby, &schema.schemas, &bytes).map_err(|fail| fail.into_error(ruby))
 }
 
 /// Decodes many payloads with the same compiled schema (batch log indexing).
@@ -311,12 +308,15 @@ pub fn decode_many_entry(
             ))
         }
     };
-    let mut results = Vec::with_capacity(list.len());
+    // Results must be stored in a Ruby array as they are produced: a Rust
+    // `Vec` on the heap is invisible to the GC, so intermediate arrays could
+    // be collected before the batch is returned (issue #1).
+    let results = ruby.ary_new_capa(list.len());
     for i in 0..list.len() {
         let payload: Value = list.entry(i as isize)?;
-        results.push(decode_entry(ruby, schema, payload)?);
+        results.push(decode_entry(ruby, schema, payload)?)?;
     }
-    Ok(ruby.ary_new_from_values(&results))
+    Ok(results)
 }
 
 // ---------------------------------------------------------------------------
@@ -1763,7 +1763,7 @@ enum Slice<'a> {
     Nil(&'static str),
 }
 
-fn decode_inner(ruby: &Ruby, schemas: &[Schema], data: &[u8]) -> Result<Vec<Value>, Fail> {
+fn decode_inner(ruby: &Ruby, schemas: &[Schema], data: &[u8]) -> Result<RArray, Fail> {
     let n = schemas.len();
     let mut start_positions: Vec<Option<u128>> = vec![None; n + 1];
     start_positions[n] = Some(data.len() as u128);
@@ -1824,13 +1824,16 @@ fn decode_inner(ruby: &Ruby, schemas: &[Schema], data: &[u8]) -> Result<Vec<Valu
         }
     }
 
-    let mut results = Vec::with_capacity(n);
+    // Keep decoded values in a Ruby array while later fields decode: a Rust
+    // `Vec` would not be seen by the GC and its entries could be collected
+    // during an allocation in a subsequent field (issue #1).
+    let results = ruby.ary_new_capa(n);
     for (i, t) in schemas.iter().enumerate() {
         match outputs[i].as_ref().expect("outputs fully assigned") {
-            Slice::Data(bytes) => results.push(decode_value(ruby, t, bytes)?),
+            Slice::Data(bytes) => results.push(decode_value(ruby, t, bytes)?)?,
             Slice::Nil(method) => match nil_output(ruby, t, method)? {
-                Some(v) => results.push(v),
-                None => results.push(ruby.qnil().as_value()),
+                Some(v) => results.push(v)?,
+                None => results.push(ruby.qnil().as_value())?,
             },
         }
     }
@@ -2010,7 +2013,7 @@ fn decode_array(ruby: &Ruby, elem: &Schema, length: usize, data: &[u8]) -> Resul
         // before any truncating conversion.
         let l_word = be_word_sat(word_prefix(data));
         let nested_size = elem.size();
-        let mut items = Vec::new();
+        let items = ruby.ary_new_capa(0);
         if elem.dynamic() {
             if (data.len() as u128) < 32u128.saturating_add(32u128.saturating_mul(l_word)) {
                 return Err(decoding_error(ruby, "Wrong data size for dynamic array"));
@@ -2035,7 +2038,7 @@ fn decode_array(ruby: &Ruby, elem: &Schema, length: usize, data: &[u8]) -> Resul
                 if stop > data.len() || stop < start {
                     return Err(decoding_error(ruby, "Offset out of bounds"));
                 }
-                items.push(decode_value(ruby, elem, &data[start..stop])?);
+                items.push(decode_value(ruby, elem, &data[start..stop])?)?;
             }
         } else {
             let size = nested_size.unwrap_or(0);
@@ -2049,14 +2052,14 @@ fn decode_array(ruby: &Ruby, elem: &Schema, length: usize, data: &[u8]) -> Resul
                     ruby,
                     elem,
                     &data[at..(at + size).min(data.len())],
-                )?);
+                )?)?;
             }
         }
-        return Ok(ruby.ary_new_from_values(&items).as_value());
+        return Ok(items.as_value());
     }
 
     // static array
-    let mut items = Vec::new();
+    let items = ruby.ary_new_capa(0);
     if elem.dynamic() {
         if data.len() < 32 * length {
             return Err(decoding_error(ruby, "Wrong data size for static array"));
@@ -2075,7 +2078,7 @@ fn decode_array(ruby: &Ruby, elem: &Schema, length: usize, data: &[u8]) -> Resul
             } else {
                 data.len()
             };
-            items.push(decode_value(ruby, elem, &data[off as usize..stop])?);
+            items.push(decode_value(ruby, elem, &data[off as usize..stop])?)?;
         }
     } else {
         let size = elem.size().unwrap_or(0);
@@ -2088,10 +2091,10 @@ fn decode_array(ruby: &Ruby, elem: &Schema, length: usize, data: &[u8]) -> Resul
                 ruby,
                 elem,
                 &data[at..(at + size).min(data.len())],
-            )?);
+            )?)?;
         }
     }
-    Ok(ruby.ary_new_from_values(&items).as_value())
+    Ok(items.as_value())
 }
 
 fn decode_tuple(
@@ -2099,7 +2102,7 @@ fn decode_tuple(
     comps: &[(Option<String>, Schema)],
     data: &[u8],
 ) -> Result<Value, Fail> {
-    let mut result = Vec::with_capacity(comps.len());
+    let result = ruby.ary_new_capa(comps.len());
 
     // head scan
     let mut head_offset: usize = 0;
@@ -2150,7 +2153,7 @@ fn decode_tuple(
             if pointer > data.len() || next_offset > data.len() || next_offset < pointer {
                 return Err(decoding_error(ruby, "Offset out of bounds"));
             }
-            result.push(decode_value(ruby, comp, &data[pointer..next_offset])?);
+            result.push(decode_value(ruby, comp, &data[pointer..next_offset])?)?;
             offset += 32;
         } else {
             let size = comp.size().unwrap_or(0);
@@ -2161,9 +2164,9 @@ fn decode_tuple(
                 ruby,
                 comp,
                 &data[offset..(offset + size).min(data.len())],
-            )?);
+            )?)?;
             offset += size;
         }
     }
-    Ok(ruby.ary_new_from_values(&result).as_value())
+    Ok(result.as_value())
 }
